@@ -8,7 +8,7 @@ Supports injectable conditional delivery probabilities and versioned score calcu
 The event taxonomy and default priors are simplified and uncalibrated.
 """
 
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Dict, Any, List, Optional
 import numpy as np
 from .official_scoring import score_official, RULE_VERSION
 
