@@ -55,9 +55,9 @@ class AuditCompletionTests(unittest.TestCase):
             "runs": 40, "balls": 30, "fours": 4, "sixes": 2, "out": False,
             "wickets": 0, "overs": 0, "conceded": 0, "dots": 0
         }
-        # XI (4) + Runs (40) + Fours bonus (4*1) + Sixes bonus (2*2) + SR bonus (2) + 30-run milestone (4) = 58
+        # Dated canonical scorer: XI (4) + runs (40) + fours (4*4) + sixes (2*6) + SR (2) + 25-run milestone (4) = 78.
         pts_bat = sim.compute_fantasy_points(stats_bat, is_xi=True)
-        self.assertEqual(pts_bat, 58.0)
+        self.assertEqual(pts_bat, 78.0)
 
         # Bowler with 2 wickets (60), 12 dots (12), 4 overs conceded 20 (econ 5.0 -> +4), starting XI (4)
         stats_bowl = {

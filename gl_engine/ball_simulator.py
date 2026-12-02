@@ -15,6 +15,21 @@ from .official_scoring import score_official, RULE_VERSION
 # 9 Outcomes
 OUTCOMES = ["0", "1", "2", "3", "4", "6", "WICKET", "WIDE", "NO_BALL"]
 
+# Compatibility exports for downstream consumers. Derive from the same dated
+# scorer used at runtime instead of maintaining a second independent table.
+def _rule_points(**stats):
+    return score_official(match_format="T20", is_playing=False, **stats)["total_points"]
+
+PTS_RUN = _rule_points(runs=1, balls_faced=1)
+PTS_FOUR = _rule_points(runs=4, fours=1, balls_faced=1) - 4 * PTS_RUN
+PTS_SIX = _rule_points(runs=6, sixes=1, balls_faced=1) - 6 * PTS_RUN
+PTS_WICKET = _rule_points(wickets=1)
+PTS_DOT_BALL = _rule_points(dots=1)
+PTS_LBW_BOWLED = _rule_points(wickets=1, bowled_lbw=1) - PTS_WICKET
+PTS_MAIDEN = _rule_points(maidens=1)
+PTS_DUCK = _rule_points(balls_faced=1, was_dismissed=True)
+PTS_STARTING_XI = score_official(match_format="T20")["total_points"]
+
 class BallByBallGenerativeSimulator:
     def __init__(self, seed: int = 42, delivery_model=None):
         self.rng = np.random.default_rng(seed)
