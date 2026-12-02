@@ -48,7 +48,18 @@ def test_cutoff_and_duplicate_archives(tmp_path):
     idx=HistoricalEvidence(build_evidence([source,source],gender='male',before=date(2025,2,1)))
     assert idx.data['matches']==1
     assert idx.data['as_of']=='2025-01-01'
-    with pytest.raises(ValueError,match='historical'):
+    with pytest.raises(ValueError,match='^Historical evidence must precede fixture date):
+        idx.require_prior(date(2025,1,1))
+
+
+def test_unknown_identity_fails_closed(tmp_path):
+    source,a,b,ids=make_archive(tmp_path)
+    idx=HistoricalEvidence(build_evidence([source],gender='male'))
+    with pytest.raises(ValueError,match='unresolved'):
+        idx.resolve('Unknown person')
+    with pytest.raises(ValueError,match='unresolved'):
+        idx.resolve('A Player0','ffffffff')
+):
         idx.require_prior(date(2025,1,1))
 
 
