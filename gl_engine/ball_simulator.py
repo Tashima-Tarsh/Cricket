@@ -12,8 +12,8 @@ from typing import Dict, Any, List, Tuple, Optional
 import numpy as np
 from .official_scoring import score_official, RULE_VERSION
 
-# 9 Outcomes
-OUTCOMES = ["0", "1", "2", "3", "4", "6", "WICKET", "WIDE", "NO_BALL"]
+# Single event vocabulary for training and simulation.
+from .intelligence.delivery import OUTCOMES
 
 # Compatibility exports for downstream consumers. Derive from the same dated
 # scorer used at runtime instead of maintaining a second independent table.
