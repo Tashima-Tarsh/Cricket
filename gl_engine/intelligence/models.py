@@ -2,7 +2,6 @@
 No network access or real match data. Training examples must be supplied by caller.
 """
 import math
-from datetime import datetime
 import numpy as np
 from scipy import stats, optimize
 from scipy.special import softmax, logsumexp

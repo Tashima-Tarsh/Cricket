@@ -126,7 +126,7 @@ export const AIAnalyst: React.FC = () => {
         <p className="text-sm">Selected fixture: {currentMatch.id || "None selected"}</p>
         <form onSubmit={e => { e.preventDefault(); void run(); }} className="grid gap-3">
           <label className="grid gap-1 text-sm">Fixture JSON
-            <input type="file" accept=".json,application/json" required disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+            <input key={matchId + ":" + refresh} type="file" accept=".json,application/json" required disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
           </label>
           <label className="grid gap-1 text-sm">Administrator token
             <input type="password" autoComplete="off" required value={token} disabled={busy} onChange={e => setToken(e.target.value)} className="p-2 rounded bg-slate-950 border border-white/15" />

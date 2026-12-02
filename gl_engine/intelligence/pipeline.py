@@ -1,4 +1,11 @@
 """Trusted local research pipeline; explicit inputs, no network or match data discovery."""
+import os
+import re
+from datetime import date
+from pathlib import Path
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from .delivery import MODEL_FIELDS, load_model, save_json
 import numpy as np
 from .models import m01, m03, m04
 from ..ball_simulator import BallByBallGenerativeSimulator
@@ -21,19 +28,7 @@ def research_match(team_a, team_b, *, delivery_model, bowling_attack_a,
     return result
 
 
-# Shared direct execution path for CLI and authenticated API.
-import os
-import re
-from datetime import date
-from pathlib import Path
-from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-from .delivery import load_model, save_json
-
 REPORT_VERSION = "strike-match-report-v1"
-MODEL_FIELDS = ("version", "status", "gender", "as_of", "train_end", "calibration_end",
-                "archive_sha256", "counts", "match_counts", "excluded_deliveries", "excluded_boundary_matches",
-                "temperature", "metrics", "scope")
 
 
 class Identity(BaseModel):

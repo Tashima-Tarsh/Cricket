@@ -83,3 +83,23 @@ def test_multiple_match_dates_do_not_leak_across_splits(tmp_path):
     result=train(tmp_path,gender='male',train_end='2024-02-01',calibration_end='2024-03-01',min_rows=9)
     assert result['counts']=={'train':27,'calibration':27,'test':27}
     assert result['excluded_boundary_matches']==1
+
+
+
+@pytest.mark.parametrize('field', ['archive_sha256', 'train_end', 'scope', 'match_counts'])
+def test_missing_artifact_metadata_fails_closed(tmp_path, field):
+    artifact = train(archive(tmp_path), gender='male', min_rows=9)
+    artifact.pop(field)
+    path = tmp_path/'model.json'
+    save_json(path, artifact)
+    with pytest.raises(ValueError, match='Invalid delivery model artifact'):
+        load_model(path)
+
+
+def test_incomplete_metrics_fail_closed(tmp_path):
+    artifact = train(archive(tmp_path), gender='male', min_rows=9)
+    artifact['metrics']['test'].pop('log_loss')
+    path = tmp_path/'model.json'
+    save_json(path, artifact)
+    with pytest.raises(ValueError, match='Invalid delivery model artifact'):
+        load_model(path)

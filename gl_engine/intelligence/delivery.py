@@ -3,6 +3,7 @@ Only representable events are fitted. No network, synthetic fallback, or pickle.
 """
 import hashlib
 import json
+import re
 import os
 import tempfile
 import zipfile
@@ -21,6 +22,10 @@ WICKET = OUTCOMES.index('WICKET')
 CREDITED = {'bowled', 'caught', 'caught and bowled', 'lbw', 'stumped', 'hit wicket'}
 VERSION = 'strike-delivery-v1'
 STATUS = 'DELIVERY_MODEL_EVALUATED_NOT_CERTIFIED'
+MODEL_FIELDS = ("version", "status", "gender", "as_of", "train_end", "calibration_end",
+                "archive_sha256", "counts", "match_counts", "excluded_deliveries", "excluded_boundary_matches",
+                "temperature", "metrics", "scope")
+METRIC_FIELDS = ('log_loss', 'brier_multiclass', 'uncalibrated_log_loss', 'frequency_baseline_log_loss')
 
 
 def classify(row):
@@ -170,13 +175,29 @@ class DeliveryModel:
                     not np.isfinite(coef).all() or not np.isfinite(intercept).all() or
                     not np.isfinite(temperature) or not 0 < temperature <= np.exp(3) or
                     artifact['gender'] not in ('male','female')): raise ValueError('Invalid model parameters')
-            date.fromisoformat(artifact['as_of'])
-            for k in ('train','calibration','test'):
-                if type(artifact['counts'][k]) is not int or artifact['counts'][k] <= 0: raise ValueError('Invalid counts')
-            for k in ('calibration','test'):
-                if not all(np.isfinite(float(v)) and float(v)>=0 for v in artifact['metrics'][k].values()):
-                    raise ValueError('Invalid metrics')
-        except (KeyError,TypeError,ValueError,OverflowError) as exc:
+            if any(k not in artifact for k in MODEL_FIELDS):
+                raise ValueError('Missing model metadata')
+            as_of, train_end, cal_end = (date.fromisoformat(artifact[k]) for k in
+                                         ('as_of', 'train_end', 'calibration_end'))
+            if not train_end < cal_end <= as_of:
+                raise ValueError('Invalid chronological metadata')
+            if not re.fullmatch(r'[0-9a-f]{64}', artifact['archive_sha256']):
+                raise ValueError('Invalid archive digest')
+            if not isinstance(artifact['scope'], str) or not artifact['scope'].strip():
+                raise ValueError('Missing model scope')
+            for field in ('counts', 'match_counts', 'excluded_deliveries'):
+                for k in ('train', 'calibration', 'test'):
+                    value = artifact[field][k]
+                    if type(value) is not int or value < (0 if field == 'excluded_deliveries' else 1):
+                        raise ValueError('Invalid sample counts')
+            if type(artifact['excluded_boundary_matches']) is not int or artifact['excluded_boundary_matches'] < 0:
+                raise ValueError('Invalid boundary exclusion count')
+            for k in ('calibration', 'test'):
+                for key in METRIC_FIELDS:
+                    value = artifact['metrics'][k][key]
+                    if isinstance(value, bool) or not isinstance(value, (float, int)) or not np.isfinite(value) or value < 0:
+                        raise ValueError('Invalid metrics')
+        except (KeyError,TypeError,ValueError,OverflowError,AttributeError) as exc:
             raise ValueError('Invalid delivery model artifact') from exc
         self.artifact=artifact; self.index={f:i for i,f in enumerate(features)}
         self.coef=coef; self.intercept=intercept; self.temperature=temperature
