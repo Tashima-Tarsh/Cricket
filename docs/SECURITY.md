@@ -28,11 +28,11 @@ Every response emitted by the FastAPI backend carries:
 - `Permissions-Policy: geolocation=(), microphone=(), camera=()`
 
 ### Request Payload Bounding
-- `ContentSizeLimitMiddleware` inspects incoming `Content-Length`. Requests exceeding **1MB (1,048,576 bytes)** are rejected before processing with `HTTP 413 Payload Too Large`, preventing memory exhaustion DOS attacks.
+- `ContentSizeLimitMiddleware` enforces a 1 MiB limit on the actual ASGI request body, including streamed requests. Excess bodies return HTTP 413; malformed lengths return HTTP 400. Infrastructure-level request timeouts and concurrent request limits are still necessary.
 
 ### Per-IP Rate Limiting
 - `IPRateLimiterMiddleware` tracks client IP requests in a 60-second sliding window.
-- Traffic exceeding **240 requests/minute** receives `HTTP 429 Too Many Requests`. Health check endpoints (`/api/health`) are whitelisted for monitoring probes.
+- Traffic exceeding 240 requests/minute receives HTTP 429. The in-process limiter tracks at most 4,096 active client identities, expires idle entries, and exempts health/readiness checks. This is per process, not a distributed gateway rate limit.
 
 ---
 
