@@ -32,11 +32,18 @@ dev = [
     "httpx>=0.27.0"
 ]
 
+intelligence = [
+    "lightgbm>=4.6,<5",
+    "catboost>=1.2,<2",
+    "torch>=2.5,<3"
+]
+
 [tool.setuptools.packages.find]
 include = ["gl_engine*", "edgeforge*"]
 
 [tool.setuptools.package-data]
 gl_engine = ["data/*.json", "templates/*.html"]
+"gl_engine.intelligence" = ["model_registry.json"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "dream11-edge", "tests"]

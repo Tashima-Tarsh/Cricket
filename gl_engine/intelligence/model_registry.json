@@ -39,7 +39,9 @@
       "id": "M05",
       "name": "Proper scores",
       "formula": "CRPS=E|X-y|-.5E|X-X'|",
-      "depends_on": [],
+      "depends_on": [
+        "M04"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -63,7 +65,9 @@
       "id": "M08",
       "name": "Hierarchical MAP categorical",
       "formula": "softmax(alpha+X beta+batter+bowler); Gaussian MAP",
-      "depends_on": [],
+      "depends_on": [
+        "M07"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -79,7 +83,9 @@
       "id": "M10",
       "name": "Discrete hazard",
       "formula": "S(t)=prod(1-h(t))",
-      "depends_on": [],
+      "depends_on": [
+        "M06"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -95,7 +101,9 @@
       "id": "M12",
       "name": "Boosted trees",
       "formula": "additive regression trees",
-      "depends_on": [],
+      "depends_on": [
+        "M11"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -103,7 +111,9 @@
       "id": "M13",
       "name": "Conditional quantiles",
       "formula": "pinball loss",
-      "depends_on": [],
+      "depends_on": [
+        "M04"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -111,7 +121,10 @@
       "id": "M14",
       "name": "Heteroscedastic Gaussian",
       "formula": "log sigma + .5*((y-mu)/sigma)^2",
-      "depends_on": [],
+      "depends_on": [
+        "M09",
+        "M13"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -119,7 +132,9 @@
       "id": "M15",
       "name": "GRU/Transformer",
       "formula": "causal recurrent or attention encoder",
-      "depends_on": [],
+      "depends_on": [
+        "M07"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -127,7 +142,9 @@
       "id": "M16",
       "name": "Graph message passing",
       "formula": "ReLU(Wx+V A_norm x)",
-      "depends_on": [],
+      "depends_on": [
+        "M08"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -135,7 +152,10 @@
       "id": "M17",
       "name": "Mixture ensemble",
       "formula": "sum(w*p)",
-      "depends_on": [],
+      "depends_on": [
+        "M12",
+        "M14"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -143,7 +163,9 @@
       "id": "M18",
       "name": "Split conformal",
       "formula": "q=ceil((n+1)*(1-alpha)) order statistic",
-      "depends_on": [],
+      "depends_on": [
+        "M12"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -159,7 +181,9 @@
       "id": "M20",
       "name": "Batting-order permutation",
       "formula": "sample without replacement",
-      "depends_on": [],
+      "depends_on": [
+        "M19"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -167,7 +191,9 @@
       "id": "M21",
       "name": "Bowling schedule",
       "formula": "weighted schedule with cap and adjacency constraints",
-      "depends_on": [],
+      "depends_on": [
+        "M19"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -176,7 +202,8 @@
       "name": "Latent regime mixture",
       "formula": "sum(P(regime)*P(event|regime))",
       "depends_on": [
-        "M17"
+        "M07",
+        "M08"
       ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
@@ -185,7 +212,13 @@
       "id": "M23",
       "name": "Masked delivery softmax",
       "formula": "masked softmax",
-      "depends_on": [],
+      "depends_on": [
+        "M08",
+        "M10",
+        "M20",
+        "M21",
+        "M22"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -203,7 +236,10 @@
       "id": "M25",
       "name": "Simplified innings state",
       "formula": "legal count increments only on legal deliveries",
-      "depends_on": [],
+      "depends_on": [
+        "M23",
+        "M24"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -211,7 +247,9 @@
       "id": "M26",
       "name": "Monte Carlo",
       "formula": "sample mean and standard error",
-      "depends_on": [],
+      "depends_on": [
+        "M25"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -219,7 +257,10 @@
       "id": "M27",
       "name": "Gaussian copula",
       "formula": "U=Phi(Z), Z~N(0,R)",
-      "depends_on": [],
+      "depends_on": [
+        "M03",
+        "M04"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -227,7 +268,9 @@
       "id": "M28",
       "name": "Particle reweighting",
       "formula": "w'=normalize(w*likelihood); ESS=1/sum(w'^2)",
-      "depends_on": [],
+      "depends_on": [
+        "M25"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -235,7 +278,9 @@
       "id": "M29",
       "name": "Generalized Pareto tail",
       "formula": "GPD maximum likelihood",
-      "depends_on": [],
+      "depends_on": [
+        "M26"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -243,7 +288,9 @@
       "id": "M30",
       "name": "Versioned partial scoring",
       "formula": "linear score + highest applicable bonus",
-      "depends_on": [],
+      "depends_on": [
+        "M25"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -251,7 +298,10 @@
       "id": "M31",
       "name": "Roster validation",
       "formula": "roster/credit/role/team/captain checks",
-      "depends_on": [],
+      "depends_on": [
+        "M19",
+        "M30"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -259,7 +309,11 @@
       "id": "M32",
       "name": "Simulated ranks",
       "formula": "rank=1+count(scores greater)",
-      "depends_on": [],
+      "depends_on": [
+        "M26",
+        "M30",
+        "M31"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -267,7 +321,9 @@
       "id": "M33",
       "name": "Practice policy",
       "formula": "mean score/rank or practice top-k rate",
-      "depends_on": [],
+      "depends_on": [
+        "M32"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -275,7 +331,10 @@
       "id": "M34",
       "name": "Evidence DAG",
       "formula": "topological execution with verified input envelopes",
-      "depends_on": [],
+      "depends_on": [
+        "M05",
+        "M19"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -283,7 +342,11 @@
       "id": "M35",
       "name": "Chronological split",
       "formula": "disjoint date-based train/calibration/test",
-      "depends_on": [],
+      "depends_on": [
+        "M05",
+        "M17",
+        "M26"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     },
@@ -291,7 +354,9 @@
       "id": "M36",
       "name": "Population stability index",
       "formula": "sum((p-q)*log(p/q))",
-      "depends_on": [],
+      "depends_on": [
+        "M35"
+      ],
       "implementation_status": "REFERENCE_KERNEL",
       "contract": "See Python signature in models.py"
     }
