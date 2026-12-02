@@ -84,3 +84,22 @@ jobs:
           pip install -e ".[dev]"
       - name: Run complete tests directory (not selected subset)
         run: pytest tests -q
+
+  intelligence-model-suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev,intelligence]"
+      - name: Run 36-model research kernel and runtime tests
+        run: python -m pytest intelligence_tests -q
+      - name: Verify model catalog entry point
+        run: python -m gl_engine.intelligence > /tmp/intelligence-registry.json

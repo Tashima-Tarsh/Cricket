@@ -62,6 +62,8 @@ from .provenance import install_provenance, annotate_payload
 from .roster_safety import validate_roster
 from .admin_auth import require_admin
 install_provenance(app)
+from .intelligence.api import router as intelligence_router
+app.include_router(intelligence_router)
 
 app.add_middleware(
     CORSMiddleware,
