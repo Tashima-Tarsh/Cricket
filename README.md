@@ -1,92 +1,36 @@
-# 🏏 Fantasy Cricket Grand League Engine
+# STRIKE//OS — Cricket intelligence
 
-Automated fantasy cricket engine that ingests real ball-by-ball data from Cricsheet,
-engineers per-player fantasy features, trains LightGBM mean + variance models with an
-automated versioned pipeline, and generates Grand League lineups via OR-Tools CP-SAT.
+Existing React/FastAPI platform, local historical delivery modeling, chronological calibration and joint match simulation. There is no default live fixture, no synthetic fallback in the direct intelligence path, and no automatic paid contest entry.
 
-## Features
+## Run the application
 
-1. **Data ingestion** (`cricsheet_loader.py`)
-   - Downloads real ball-by-ball CSV ZIPs from https://cricsheet.org/
-   - Local caching with 24h freshness; synthetic fallback when offline
-2. **Feature engineering** (`feature_engineer.py`)
-   - Converts ball-by-ball records into per-player match stats
-   - Computes skill_rating, recent_form_last_5, opposition_strength,
-     phase_strike_rate, economy_rate, and fantasy_points (target)
-   - Dream11-style scoring with milestone bonuses
-3. **Prediction** (`predictor.py`)
-   - LightGBM dual-head regressor: expected points + variance (upside)
-4. **Automated training pipeline** (`model_pipeline.py`)
-   - Versioned model registry (`models/v1.0/`, `models/latest/`)
-   - Metrics logging (`metrics.jsonl`)
-   - Retrain decision heuristic
-5. **Optimization** (`optimizer.py`)
-   - OR-Tools CP-SAT Grand League optimizer
-   - Hard constraints: 11 players, 100 credits, role bounds, max 7/team
-   - Grand League constraints: anti-chalk, captain variance, scenario forcing
-6. **Orchestration** (`main.py`)
-   - End-to-end automated pipeline
+Install the existing backend dependencies and build the frontend:
 
-## Installation
+    pip install -e ".[dev,intelligence]"
+    cd frontend && npm ci && npm run build && cd ..
+    python run_server.py
 
-```bash
-pip install -r requirements.txt
-```
+Or use the existing Docker Compose setup with CRICKET_ADMIN_TOKEN configured. No AWS dependency.
 
-## Usage
+## Train from a real archive already in the repository
 
-```bash
-# Explicit DEMO ONLY (contains historical/synthetic fallback and sample rosters)
-CRICKET_DEMO_MODE=1 python main.py
+    python -m gl_engine.intelligence train --source data/cricsheet/ipl_json.zip --gender male
+    python -m gl_engine.intelligence train --source data/cricsheet/it20s_female --gender female
 
-# Synthetic data only (offline / no network)
-python -c "
-from main import run_pipeline
-run_pipeline(use_cricsheet=False)
-"
-```
+Training partitions are chronological by distinct match date. Explicit --train-end and --calibration-end may be supplied together. Models are saved to var/intelligence/male.json and female.json, or to --directory / CRICKET_INTELLIGENCE_DIR. Test log loss and multiclass Brier score are recorded alongside uncalibrated and training-frequency baselines. CI produces evaluated JSON artifacts. Never treat evaluated delivery probabilities as a calibrated full-match score or contest-rank probability.
 
-## Running Tests
+## Analyze a confirmed fixture
 
-```bash
-pip install pytest
-pytest tests/ -v
-```
+    python -m gl_engine.intelligence analyze --fixture /path/to/confirmed-fixture.json --simulations 100
 
-## Project Structure
+The fixture contract requires: match_id (letters, digits, hyphen, underscore), match_date (ISO date), gender (male/female), format (T20/IT20), source, xi_confirmed and batting_first_confirmed (true), team_a and team_b (eleven objects with Cricsheet id and name, ordered by expected batting position; A bats first), bowling_attack_a and bowling_attack_b (five to eleven unique IDs from the corresponding XI). All modeled players require training coverage; the match date must follow the artifact's final held-out date. Missing or incompatible evidence causes execution to fail.
 
-```
-fantasy_cricket_engine/
-├── requirements.txt        # Python dependencies
-├── data_loader.py          # Synthetic data + upcoming 22-player roster
-├── cricsheet_loader.py     # Real Cricsheet ball-by-ball downloader/parser
-├── feature_engineer.py     # Ball-by-ball -> fantasy features
-├── predictor.py            # LightGBM mean + variance predictor
-├── model_pipeline.py       # Automated training + versioned registry
-├── optimizer.py            # OR-Tools CP-SAT Grand League optimizer
-├── main.py                 # Automated pipeline orchestrator
-├── README.md               # This file
-├── models/                 # Versioned model artifacts (generated)
-└── tests/
-    ├── __init__.py
-    ├── test_data_loader.py
-    ├── test_feature_engineer.py
-    ├── test_predictor.py
-    ├── test_optimizer.py
-    └── test_pipeline.py
-```
+Reports are persisted atomically in var/intelligence/reports/<match_id>.json. The AI Analyst workspace calls the existing FastAPI app directly. GET /api/intelligence/status reports the real model inventory; POST /api/intelligence/analyze requires the existing administrator bearer token and an explicit fixture; GET /api/intelligence/report/<match_id> returns the saved report.
 
-## Production Upgrade
+The nine-event simulator omits compound deliveries, fielding, some dismissal types, weather and pitch effects. Only represented delivery events are trained; excluded counts are recorded. Full-match and fantasy-score calibration, remaining reference model integration, production load testing and independent certification are not established.
 
-- Replace `load_upcoming_match_players()` with a live scraper for Dream11/My11Circle selection%
-  30 minutes before deadline
-- Schedule `main.py` daily via cron / Airflow / GitHub Actions to retrain on new Cricsheet data
-- Add a Flask/FastAPI API around `predictor.predict()` + `optimizer.optimize()` for team generation
+## Verify
 
+    python -m pytest tests intelligence_tests -q
 
-## Free-only WBBL n8n integration (development)
-
-See [Free WBBL n8n setup](docs/FREE_WBBL_N8N.md). The new implementation
-accepts browser-visible Dream11 player data and WBBL match observations
-without paid API keys. It fails closed on incomplete playing-XI evidence;
-**this is not yet a certified autonomous post-toss fantasy system**.
+See docs/DEPLOYMENT.md for existing deployment configuration, docs/INTELLIGENCE_REFERENCE_RUNTIME.md for the model registry and docs/FREE_WBBL_N8N.md for existing free browser intake.

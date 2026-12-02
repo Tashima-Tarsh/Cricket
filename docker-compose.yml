@@ -10,6 +10,7 @@ services:
     ports:
       - "${PORT:-8844}:8000"
     environment:
+      - CRICKET_INTELLIGENCE_DIR=/app/var/intelligence
       - CRICKET_ENV=${CRICKET_ENV:-development}
       - CRICKET_ADMIN_TOKEN=${CRICKET_ADMIN_TOKEN:-}
       - CRICKET_ALLOWED_ORIGINS=${CRICKET_ALLOWED_ORIGINS:-http://localhost:8844,http://127.0.0.1:8844,http://localhost:5174,http://127.0.0.1:5174}

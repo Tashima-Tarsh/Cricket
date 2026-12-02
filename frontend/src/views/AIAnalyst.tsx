@@ -1,233 +1,161 @@
-import React, { useState } from "react";
-import { 
-  Bot, 
-  Send, 
-  Sparkles, 
-  Terminal, 
-  Crosshair, 
-  Flame, 
-  TrendingUp, 
-  Database, 
-  Cpu, 
-  CheckCircle2,
-  Clock,
-  Layers
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
 import { useMatchContext } from "../context/MatchContext";
 
-interface Message {
-  id: string;
-  sender: "user" | "analyst";
-  timestamp: string;
-  content: string;
-  citations?: string[];
-  metrics?: { label: string; value: string; color?: string }[];
+type Metrics = { log_loss: number; uncalibrated_log_loss: number; frequency_baseline_log_loss: number; brier_multiclass: number };
+type ModelStatus = {
+  available: boolean; status: string; as_of?: string; counts?: { train: number; calibration: number; test: number };
+  metrics?: { test: Metrics }; scope?: string;
+};
+type Player = { id: string; name: string; side: string; mean: number; variance: number; quantiles: number[] };
+type Report = {
+  match_id: string; match_date: string; status: string; n_sims: number; coverage: string;
+  rule_version: string; source: string; xi_evidence: string; notes: string;
+  players: Player[];
+};
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail ?? data);
+    throw new Error(detail || "Request failed");
+  }
+  return data as T;
 }
 
 export const AIAnalyst: React.FC = () => {
   const { currentMatch } = useMatchContext();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "msg_init",
-      sender: "analyst",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-      content: `Rule-based cricket analysis. Responses use keyword templates and available local records. No language model is connected. Sample fixtures, heuristic projections and unverified claims require checking against their original sources.`,
-      citations: ["DuckDB Columnar Delivery Engine", "XGBoost Historical Predictor v2.4", "OR-Tools CP-SAT Engine"]
+  const matchId = currentMatch.id;
+  const [models, setModels] = useState<Record<string, ModelStatus>>({});
+  const [count, setCount] = useState<number | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [token, setToken] = useState("");
+  const [simulations, setSimulations] = useState(100);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    setError("");
+    setModels({});
+    setCount(null);
+    request<{ model_count: number; models: Record<string, ModelStatus> }>("/api/intelligence/status", { signal: abort.signal })
+      .then(data => { setModels(data.models); setCount(data.model_count); })
+      .catch(err => { if (!abort.signal.aborted) setError(String(err)); });
+    return () => abort.abort();
+  }, [refresh]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    setReport(null);
+    setFile(null);
+    if (matchId) {
+      fetch("/api/intelligence/report/" + encodeURIComponent(matchId), { signal: abort.signal })
+        .then(async response => {
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error("Stored analysis unavailable");
+          return await response.json() as Report;
+        })
+        .then(data => { if (!abort.signal.aborted) setReport(data); })
+        .catch(err => { if (!abort.signal.aborted) setError(String(err)); });
     }
-  ]);
-  const [inputQuery, setInputQuery] = useState("");
-  const [isProcessing, setIsProcessing] = useState(false);
+    return () => abort.abort();
+  }, [matchId, refresh]);
 
-  const promptChips = [
-    "Who is the highest ceiling differential captain tonight?",
-    "How does Nicholas Pooran perform against Kuldeep Yadav?",
-    "Simulate DLS par score if rain interrupts at 14 overs",
-    "What are the pitch conditions and chasing stats for this venue?"
-  ];
-
-  const handleSend = async (text: string) => {
-    if (!text.trim()) return;
-
-    const userMsg: Message = {
-      id: `usr_${Date.now()}`,
-      sender: "user",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-      content: text
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputQuery("");
-    setIsProcessing(true);
-
+  const run = async () => {
+    if (!file || !token || busy) return;
+    setBusy(true);
+    setError("");
+    setReport(null);
     try {
-      const matchParam = currentMatch.id ? `&match_id=${encodeURIComponent(currentMatch.id)}` : "";
-      const res = await fetch(`/api/analyst/query?q=${encodeURIComponent(text)}${matchParam}`);
-      if (!res.ok) throw new Error(`Query failed: ${res.status}`);
-      const data = await res.json();
-
-      const botMsg: Message = {
-        id: `bot_${Date.now()}`,
-        sender: "analyst",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        content: data.reply || "No analysis returned.",
-        citations: data.citations || ["DuckDB Delivery Ledger"],
-        metrics: data.metrics || []
-      };
-      setMessages((prev) => [...prev, botMsg]);
+      if (file.size > 1024 * 1024) throw new Error("Fixture JSON exceeds 1 MB");
+      const fixture = JSON.parse(await file.text()) as Record<string, unknown>;
+      if (typeof fixture.match_id !== "string" || (matchId && fixture.match_id !== matchId)) {
+        throw new Error("The fixture must match the selected workspace");
+      }
+      const data = await request<Report>("/api/intelligence/analyze?simulations=" + simulations, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify(fixture)
+      });
+      setReport(data);
     } catch (err) {
-      const errMsg: Message = {
-        id: `bot_err_${Date.now()}`,
-        sender: "analyst",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        content: `**Query Execution Error:** ${err instanceof Error ? err.message : "Network error"}. Please ensure the THENITISHKR-SPORTS backend server is active.`,
-        citations: ["System Diagnostic"]
-      };
-      setMessages((prev) => [...prev, errMsg]);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setIsProcessing(false);
+      setToken("");
+      setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-stone-300">
+    <section className="space-y-5 text-slate-200">
+      <div className="flex justify-between items-start gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-emerald-400 uppercase tracking-widest">
-            <Cpu size={14} /> Cricket intelligence engine
-          </div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-white uppercase tracking-tight mt-1 flex items-center gap-3">
-            Rule-based Cricket Analyst
-            <span className="text-xs px-2.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 font-mono">
-              RULE-BASED RETRIEVAL
-            </span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5 font-sans">
-            Keyword-based responses from available local records; not an evaluated language model.
-          </p>
+          <h1 className="text-2xl font-bold text-white">Cricket intelligence</h1>
+          <p className="text-sm text-slate-400">Trained delivery probabilities, chronological evaluation and joint match simulations.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded bg-slate-900 border border-white/10 text-xs font-mono text-slate-300 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> CONNECTED TO {currentMatch.name || "MATCH SNAPSHOT"}
-          </span>
-        </div>
+        <button type="button" disabled={busy} onClick={() => setRefresh(v => v + 1)} className="px-3 py-2 rounded border border-white/15">Refresh</button>
       </div>
-
-      {/* 2. Chat Terminal Window */}
-      <div className="rounded-xl p-5 bg-slate-950/90 border border-white/10 border-t-2 border-t-emerald-500 flex flex-col h-[650px] shadow-2xl">
-        
-        {/* Terminal Message Stream */}
-        <div className="flex-1 overflow-y-auto space-y-4 pr-2">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex gap-3 text-xs font-sans ${
-                m.sender === "user" ? "justify-end" : "justify-start"
-              }`}
-            >
-              {m.sender === "analyst" && (
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 mt-1">
-                  <Bot size={16} />
-                </div>
-              )}
-
-              <div
-                className={`max-w-[85%] sm:max-w-[75%] rounded-xl p-4 space-y-3 ${
-                  m.sender === "user"
-                    ? "bg-emerald-950/40 border border-emerald-500/30 text-emerald-100"
-                    : "bg-slate-900/90 border border-white/10 text-slate-200"
-                }`}
-              >
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pb-1.5 border-b border-white/10">
-                  <span className="uppercase font-bold tracking-wider text-emerald-400">
-                    {m.sender === "user" ? "CRICKET STRATEGIST" : "GROUNDED EVIDENCE ENGINE"}
-                  </span>
-                  <span>{m.timestamp}</span>
-                </div>
-
-                {/* Body Content */}
-                <div className="text-xs leading-relaxed whitespace-pre-line font-sans text-slate-200">
-                  {m.content}
-                </div>
-
-                {/* Key Metrics Chips if present */}
-                {m.metrics && m.metrics.length > 0 && (
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10">
-                    {m.metrics.map((met, i) => (
-                      <div key={i} className="bg-slate-950 p-2 rounded-lg border border-white/10 text-center">
-                        <div className="text-[9px] font-mono text-slate-400 uppercase">{met.label}</div>
-                        <div className={`text-sm font-bold font-mono telemetry-num mt-0.5 ${met.color || "text-emerald-400"}`}>
-                          {met.value}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Citations Footer */}
-                {m.citations && m.citations.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2 text-[10px] font-mono text-slate-400">
-                    <span className="text-slate-500">CITATIONS:</span>
-                    {m.citations.map((cite, i) => (
-                      <span key={i} className="px-1.5 py-0.5 rounded bg-slate-950 border border-white/10 text-slate-300">
-                        {cite}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-
-          {isProcessing && (
-            <div className="flex gap-3 items-center text-xs font-mono text-emerald-400 p-2">
-              <Sparkles size={14} className="animate-spin" />
-              <span>Querying Cricsheet delivery ledger and evaluating game-script trees...</span>
-            </div>
-          )}
-        </div>
-
-        {/* 3. Prompt Recommendation Chips */}
-        <div className="pt-3 pb-2 border-t border-white/10 flex items-center gap-2 overflow-x-auto">
-          <span className="text-[10px] font-mono text-slate-400 uppercase shrink-0">SUGGESTED:</span>
-          {promptChips.map((chip, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSend(chip)}
-              className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-white/10 hover:border-emerald-500/50 text-xs font-sans text-slate-300 hover:text-white whitespace-nowrap transition-all"
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-
-        {/* 4. Input Bar */}
-        <div className="pt-2 flex items-center gap-2">
-          <div className="relative flex-1">
-            <Terminal size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input aria-label="Input query"
-              type="text"
-              placeholder="Ask THENITISHKR-SPORTS analyst: e.g. 'Evaluate Pooran vs Kuldeep in middle overs'..."
-              value={inputQuery}
-              onChange={(e) => setInputQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSend(inputQuery);
-              }}
-              className="w-full bg-slate-900 border border-white/15 rounded-lg pl-9 pr-4 py-2.5 text-xs font-sans text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <button
-            onClick={() => handleSend(inputQuery)}
-            disabled={!inputQuery.trim() || isProcessing}
-            className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-xs font-sans flex items-center gap-1.5 transition-all shadow"
-          >
-            <Send size={14} /> SEND
+      {error && <p role="alert" className="rounded border border-amber-500/30 p-3 text-amber-300">{error}</p>}
+      <div className="grid gap-3 md:grid-cols-2">
+        {["male", "female"].map(gender => {
+          const m = models[gender];
+          return <article key={gender} className="rounded-xl border border-white/10 bg-slate-900 p-4 space-y-2">
+            <h2 className="font-semibold capitalize">{gender} delivery model</h2>
+            <p className="text-sm">{m?.status ?? "Checking model storage"}</p>
+            {m?.available && m.metrics && m.counts ? <>
+              <p className="text-xs text-slate-400">Historical evaluation through {m.as_of}</p>
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                <dt>Training deliveries</dt><dd>{m.counts.train.toLocaleString()}</dd>
+                <dt>Calibration deliveries</dt><dd>{m.counts.calibration.toLocaleString()}</dd>
+                <dt>Held-out deliveries</dt><dd>{m.counts.test.toLocaleString()}</dd>
+                <dt>Test log loss</dt><dd>{m.metrics.test.log_loss.toFixed(4)}</dd>
+                <dt>Baseline log loss</dt><dd>{m.metrics.test.frequency_baseline_log_loss.toFixed(4)}</dd>
+                <dt>Test Brier score</dt><dd>{m.metrics.test.brier_multiclass.toFixed(4)}</dd>
+              </dl>
+              <p className="text-xs text-slate-400">{m.scope}</p>
+            </> : <p className="text-xs text-slate-400">Install an evaluated historical model before analyzing a fixture.</p>}
+          </article>;
+        })}
+      </div>
+      <div className="rounded-xl bg-slate-900 border border-white/10 p-4 space-y-3">
+        <h2 className="font-semibold">Run direct match analysis</h2>
+        <p className="text-sm text-slate-400">{count === null ? "Model catalog unavailable" : count + " registered model kernels"} · Confirmed XIs, Cricsheet identities, batting order and bowling attacks must be explicitly supplied. No substitute fixture is generated.</p>
+        <p className="text-sm">Selected fixture: {currentMatch.id || "None selected"}</p>
+        <form onSubmit={e => { e.preventDefault(); void run(); }} className="grid gap-3">
+          <label className="grid gap-1 text-sm">Fixture JSON
+            <input type="file" accept=".json,application/json" required disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <label className="grid gap-1 text-sm">Administrator token
+            <input type="password" autoComplete="off" required value={token} disabled={busy} onChange={e => setToken(e.target.value)} className="p-2 rounded bg-slate-950 border border-white/15" />
+          </label>
+          <label className="grid gap-1 text-sm">Simulation count
+            <input type="number" min={2} max={1000} step={1} required value={simulations} disabled={busy} onChange={e => setSimulations(Number(e.target.value))} className="p-2 rounded bg-slate-950 border border-white/15" />
+          </label>
+          <button type="submit" disabled={busy || !file || !token || !Number.isInteger(simulations) || simulations < 2 || simulations > 1000}
+            className="px-4 py-2 rounded bg-emerald-600 text-white font-semibold disabled:opacity-40">
+            {busy ? "Executing simulations…" : "Analyze supplied fixture"}
           </button>
-        </div>
+        </form>
       </div>
-    </div>
+      {report && (!matchId || report.match_id === matchId) && <article className="rounded-xl border border-white/10 bg-slate-900 p-4 space-y-3">
+        <h2 className="font-semibold">Analysis · {report.match_id}</h2>
+        <p className="text-sm">{report.status} · {report.n_sims} simulated matches · {report.match_date}</p>
+        <p className="text-xs text-slate-400">{report.notes} {report.coverage}</p>
+        <p className="text-xs text-slate-400">Fixture source: {report.source} · {report.xi_evidence} · {report.rule_version}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-slate-400"><tr><th>Player</th><th>XI</th><th>Mean</th><th>P10</th><th>Median</th><th>P90</th></tr></thead>
+            <tbody>{report.players.map(p => <tr key={p.id} className="border-t border-white/10">
+              <td className="py-2">{p.name}</td><td>{p.side}</td><td>{p.mean.toFixed(1)}</td>
+              {p.quantiles.map((q,i) => <td key={i}>{q.toFixed(1)}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <a href={"/api/intelligence/report/" + encodeURIComponent(report.match_id)} target="_blank" rel="noreferrer" className="text-emerald-300 underline">Open complete persisted report</a>
+      </article>}
+    </section>
   );
 };
-
