@@ -72,3 +72,14 @@ def test_duplicate_match_ids_rejected(tmp_path):
     sub=tmp_path/'duplicate';sub.mkdir();(sub/'0.json').write_bytes((tmp_path/'0.json').read_bytes())
     with pytest.raises(ValueError,match='Duplicate match ID'):
         train(tmp_path,gender='male',min_rows=9)
+
+
+
+def test_multiple_match_dates_do_not_leak_across_splits(tmp_path):
+    archive(tmp_path)
+    p=tmp_path/'0.json'; doc=json.loads(p.read_text());doc['info']['dates']=['2024-01-01','2024-01-02'];p.write_text(json.dumps(doc))
+    p=tmp_path/'1.json'; doc=json.loads(p.read_text());doc['info']['dates']=['2024-02-01','2024-02-02'];p.write_text(json.dumps(doc))
+    doc['info']['dates']=['2024-01-31','2024-02-01'];(tmp_path/'cross-boundary.json').write_text(json.dumps(doc))
+    result=train(tmp_path,gender='male',train_end='2024-02-01',calibration_end='2024-03-01',min_rows=9)
+    assert result['counts']=={'train':27,'calibration':27,'test':27}
+    assert result['excluded_boundary_matches']==1

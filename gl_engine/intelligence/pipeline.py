@@ -32,7 +32,7 @@ from .delivery import load_model, save_json
 
 REPORT_VERSION = "strike-match-report-v1"
 MODEL_FIELDS = ("version", "status", "gender", "as_of", "train_end", "calibration_end",
-                "archive_sha256", "counts", "match_counts", "excluded_deliveries",
+                "archive_sha256", "counts", "match_counts", "excluded_deliveries", "excluded_boundary_matches",
                 "temperature", "metrics", "scope")
 
 

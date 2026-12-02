@@ -77,7 +77,7 @@ def _eligible(info, gender):
 
 
 def chronological_cutoffs(source, gender):
-    dates = sorted({date.fromisoformat(doc['info']['dates'][0]) for _, raw in _documents(source)
+    dates = sorted({max(date.fromisoformat(d) for d in doc['info']['dates']) for _, raw in _documents(source)
                     if _eligible((doc := json.loads(raw)).get('info', {}), gender)})
     if len(dates) < 3: raise ValueError('At least three distinct match dates required')
     a = max(1, min(len(dates)-2, int(.6*len(dates))))
@@ -95,14 +95,18 @@ def train(source, *, gender, train_end=None, calibration_end=None, min_rows=100)
     names = ('train', 'calibration', 'test')
     X = {k: [] for k in names}; y = {k: [] for k in names}; hits = {k: [] for k in names}
     matches = {k: set() for k in names}; skipped = dict.fromkeys(names, 0)
-    seen = set(); digest = hashlib.sha256(); as_of = None
+    seen = set(); digest = hashlib.sha256(); as_of = None; excluded_boundary_matches = 0
     for mid, raw in _documents(source):
         doc = json.loads(raw); info = doc.get('info', {})
         if not _eligible(info, gender): continue
         if mid in seen: raise ValueError('Duplicate match ID: '+mid)
-        seen.add(mid); dates = info['dates']
-        if len(dates) != 1: raise ValueError('T20 match requires one date')
-        d = date.fromisoformat(dates[0]); as_of = d if as_of is None else max(d, as_of)
+        seen.add(mid); dates = [date.fromisoformat(d) for d in info['dates']]
+        if not dates: raise ValueError('T20 match requires dates')
+        first, d = min(dates), max(dates)
+        if first < a <= d or first < b <= d:
+            excluded_boundary_matches += 1
+            continue
+        as_of = d if as_of is None else max(d, as_of)
         split = 'train' if d < a else 'calibration' if d < b else 'test'
         matches[split].add(mid); digest.update(mid.encode()+b'\0'+hashlib.sha256(raw).digest())
         people = info['registry']['people']
@@ -148,7 +152,7 @@ def train(source, *, gender, train_end=None, calibration_end=None, min_rows=100)
     return {'version': VERSION, 'status': STATUS, 'gender': gender, 'as_of': as_of.isoformat(),
             'train_end': train_end, 'calibration_end': calibration_end, 'archive_sha256': digest.hexdigest(),
             'counts': {k:len(y[k]) for k in names}, 'match_counts': {k:len(matches[k]) for k in names},
-            'excluded_deliveries': skipped, 'outcomes': OUTCOMES, 'features': encoder.get_feature_names_out().tolist(),
+            'excluded_deliveries': skipped, 'excluded_boundary_matches': excluded_boundary_matches, 'outcomes': OUTCOMES, 'features': encoder.get_feature_names_out().tolist(),
             'coef': fit.coef_.tolist(), 'intercept': fit.intercept_.tolist(), 'temperature': T, 'metrics': metrics,
             'scope': 'Conditional nine-event model; compound outcomes, fielding, venue and live context not calibrated'}
 
