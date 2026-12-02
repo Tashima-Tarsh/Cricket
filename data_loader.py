@@ -1,8 +1,7 @@
 """
 Cricsheet BBL/WBBL data loader.
 Attempts to download real ball-by-ball CSV data from Cricsheet.org,
-caches it locally, and can generate explicit DEMO-ONLY synthetic data when
-use_synthetic_fallback=True. Missing live data never silently becomes invented.
+caches it locally. Missing historical data never becomes invented.
 """
 import glob
 import logging
@@ -72,7 +71,7 @@ class CricsheetLoader:
             if zip_path.exists():
                 zip_path.unlink(missing_ok=True)
 
-        logger.error("All Cricsheet URLs failed; will use synthetic fallback")
+        logger.error("All Cricsheet URLs failed; historical data unavailable")
         return None
 
     def extract_and_parse(self, zip_path: Path, max_matches: Optional[int] = None) -> pd.DataFrame:
@@ -188,6 +187,8 @@ class CricsheetLoader:
         max_matches: Optional[int] = None,
         use_synthetic_fallback: bool = False,
     ) -> pd.DataFrame:
+        if use_synthetic_fallback:
+            raise ValueError("Synthetic fallback has been removed; supply real archive data")
         zip_path = self.fetch_zip()
         if zip_path:
             df = self.extract_and_parse(zip_path, max_matches=max_matches)
@@ -196,100 +197,15 @@ class CricsheetLoader:
                 df["runs_total"] = df["runs_batter"] + df["runs_extra"]
                 return df
 
-        if use_synthetic_fallback:
-            logger.warning("Cricsheet data unavailable; using synthetic BBL fallback")
-            return generate_sample_bbl_data(max_matches or 100)
-
         return pd.DataFrame()
 
 
 def load_bbl_data(
     max_matches: Optional[int] = None,
     cache_dir: Optional[str | Path] = None,
-    use_synthetic_fallback: bool = True,
+    use_synthetic_fallback: bool = False,
 ) -> pd.DataFrame:
     loader = CricsheetLoader(cache_dir=cache_dir)
     return loader.load_bbl_data(
         max_matches=max_matches, use_synthetic_fallback=use_synthetic_fallback
     )
-
-
-# ---------------------------------------------------------------------------
-# Synthetic fallback data (BBL/WBBL style)
-# ---------------------------------------------------------------------------
-
-BBL_PLAYERS = [
-    {"name": "Steve_Smith", "role": "BAT", "team": "Sydney Sixers", "skill": 92},
-    {"name": "David_Warner", "role": "BAT", "team": "Sydney Thunder", "skill": 88},
-    {"name": "Glenn_Maxwell", "role": "AR", "team": "Melbourne Stars", "skill": 85},
-    {"name": "Marcus_Stoinis", "role": "AR", "team": "Melbourne Stars", "skill": 82},
-    {"name": "Rashid_Khan", "role": "BOWL", "team": "Adelaide Strikers", "skill": 90},
-    {"name": "Pat_Cummins", "role": "BOWL", "team": "Sydney Thunder", "skill": 89},
-    {"name": "Josh_Hazlewood", "role": "BOWL", "team": "Sydney Sixers", "skill": 87},
-    {"name": "Adam_Zampa", "role": "BOWL", "team": "Sydney Sixers", "skill": 86},
-    {"name": "Matthew_Wade", "role": "WK", "team": "Hobart Hurricanes", "skill": 80},
-    {"name": "Alex_Carey", "role": "WK", "team": "Adelaide Strikers", "skill": 78},
-    {"name": "Nick_Madron", "role": "WK", "team": "Perth Scorchers", "skill": 79},
-    {"name": "Tim_David", "role": "BAT", "team": "Perth Scorchers", "skill": 81},
-    {"name": "Colin_Munro", "role": "BAT", "team": "Perth Scorchers", "skill": 83},
-    {"name": "Chris_Lynn", "role": "BAT", "team": "Brisbane Heat", "skill": 79},
-    {"name": "Ben_McDermott", "role": "BAT", "team": "Hobart Hurricanes", "skill": 80},
-    {"name": "D'Arcy_Short", "role": "AR", "team": "Hobart Hurricanes", "skill": 77},
-    {"name": "Ashton_Turner", "role": "AR", "team": "Perth Scorchers", "skill": 76},
-    {"name": "Nathan_Coulter_Nile", "role": "BOWL", "team": "Melbourne Stars", "skill": 83},
-    {"name": "Jason_Behrendorff", "role": "BOWL", "team": "Perth Scorchers", "skill": 81},
-    {"name": "Kane_Richardson", "role": "BOWL", "team": "Melbourne Renegades", "skill": 80},
-]
-
-VENUES = ["MCG", "Perth_Stadium", "Adelaide_Oval", "SCG", "Gabba", "Marvel_Stadium"]
-
-
-def generate_sample_bbl_data(n_matches: int = 100) -> pd.DataFrame:
-    import numpy as np
-
-    np.random.seed(42)
-    records: List[dict] = []
-    venues = VENUES
-
-    for match_id in range(n_matches):
-        venue = np.random.choice(venues)
-        # Two teams per match
-        team_a = "Sydney Sixers"
-        team_b = "Perth Scorchers"
-        players = [
-            p for p in BBL_PLAYERS if p["team"] in (team_a, team_b)
-        ]
-        for p in players:
-            # Simulate a few balls per player per match
-            for _ in range(np.random.randint(1, 6)):
-                base = p["skill"] * 0.5
-                venue_bonus = np.random.uniform(-5, 10)
-                noise = np.random.normal(0, 12)
-                fantasy_points = max(0, base + venue_bonus + noise)
-                runs_batter = int(np.random.poisson(2))
-                is_wicket = 1 if np.random.random() < 0.08 else 0
-                records.append({
-                    "match_id": match_id,
-                    "date": "2026-01-01",
-                    "innings": 1,
-                    "over": float(np.random.randint(1, 21)),
-                    "ball": 1.0,
-                    "batter": p["name"],
-                    "non_striker": "",
-                    "bowler": p["name"],
-                    "fielder": "",
-                    "runs_batter": runs_batter,
-                    "runs_extra": 0,
-                    "runs_total": runs_batter,
-                    "is_wicket": is_wicket,
-                    "wicket_type": "caught" if is_wicket else "",
-                    "batting_team": p["team"],
-                    "bowling_team": team_b if p["team"] == team_a else team_a,
-                    "player": p["name"],
-                    "role": p["role"],
-                    "skill_rating": p["skill"],
-                    "venue": venue,
-                    "fantasy_points": round(fantasy_points, 2),
-                })
-
-    return pd.DataFrame(records)

@@ -1,29 +1,29 @@
-"""Current data-loader behavior: explicit synthetic demo vs fail-closed real data."""
+"""Production loaders must never create substitute historical records."""
 from tempfile import TemporaryDirectory
-import pandas as pd
 from unittest.mock import patch
-from data_loader import CricsheetLoader, generate_sample_bbl_data
+import pytest
+from data_loader import CricsheetLoader, load_bbl_data
+from cricsheet_loader import CricsheetLoader as HistoricalLoader, load_historical_cricsheet
 
 
-def test_explicit_demo_data_is_repeatable():
-    a = generate_sample_bbl_data(n_matches=3)
-    b = generate_sample_bbl_data(n_matches=3)
-    assert not a.empty
-    pd.testing.assert_frame_equal(a,b)
-    assert {"match_id","batter","bowler","runs_batter","is_wicket"}.issubset(a.columns)
-
-
-def test_real_data_loader_never_falls_back_to_demo():
+def test_real_data_loader_never_falls_back():
     with TemporaryDirectory() as tmp:
         loader=CricsheetLoader(cache_dir=tmp)
         with patch.object(loader,"fetch_zip",return_value=None):
-            result=loader.load_bbl_data()
-        assert result.empty
+            assert loader.load_bbl_data().empty
+        with patch.object(CricsheetLoader,"fetch_zip",return_value=None):
+            assert load_bbl_data(cache_dir=tmp).empty
 
 
-def test_only_explicit_opt_in_allows_demo():
+def test_explicit_synthetic_opt_in_is_rejected():
     with TemporaryDirectory() as tmp:
-        loader=CricsheetLoader(cache_dir=tmp)
-        with patch.object(loader,"fetch_zip",return_value=None):
-            result=loader.load_bbl_data(max_matches=2,use_synthetic_fallback=True)
-        assert not result.empty
+        with pytest.raises(ValueError,match="Synthetic fallback has been removed"):
+            CricsheetLoader(cache_dir=tmp).load_bbl_data(use_synthetic_fallback=True)
+        with pytest.raises(ValueError,match="Synthetic fallback has been removed"):
+            HistoricalLoader(cache_dir=tmp).load_historical(use_synthetic_fallback=True)
+
+
+def test_historical_convenience_loader_fails_closed():
+    with TemporaryDirectory() as tmp:
+        with patch.object(HistoricalLoader,"fetch_batter_data",return_value=None):
+            assert load_historical_cricsheet(cache_dir=tmp).empty

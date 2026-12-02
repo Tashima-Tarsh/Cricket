@@ -79,7 +79,6 @@ app.add_middleware(IPRateLimiterMiddleware, requests_per_minute=240)
 
 MATCH_FILE = MATCH_FILE_5TH
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
-LEGACY_TEMPLATE_PATH = Path(__file__).parent / "templates" / "legacy_portal.html"
 
 _STATE_CACHES: Dict[str, Dict[str, Any]] = {}
 _STATE_CACHE_TIMES: Dict[str, float] = {}

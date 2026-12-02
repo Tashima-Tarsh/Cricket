@@ -285,7 +285,8 @@ def m31(roster,selected,captain,vice,rules):
 def m32(scores):
     x=arr(scores)
     if x.ndim!=2:raise ValueError('scenario x participant matrix')
-    return 1+(x[:,None,:]>x[:,:,None]).sum(axis=2)
+    # Competition ranks (ties share the best rank) in O(n log n), not O(n²) memory.
+    return stats.rankdata(-x, method='min', axis=1).astype(np.int64)
 
 def m33(policy,ranks,scores,threshold=None):
     """Research/practice evaluation only; no monetary or entry routing."""

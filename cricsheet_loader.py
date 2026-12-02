@@ -1,7 +1,7 @@
 """
 Cricsheet data loader.
 Downloads and parses real ball-by-ball CSV data from https://cricsheet.org/
-Caches downloads locally and falls back to synthetic data when offline.
+Caches downloads locally; missing data remains unavailable.
 """
 import os
 import io
@@ -203,20 +203,16 @@ class CricsheetLoader:
         self,
         source: str = "international_men",
         max_matches: Optional[int] = None,
-        use_synthetic_fallback: bool = True,
+        use_synthetic_fallback: bool = False,
     ) -> pd.DataFrame:
         """Load historical ball-by-ball data, downloading from Cricsheet if needed."""
+        if use_synthetic_fallback:
+            raise ValueError("Synthetic fallback has been removed; supply real archive data")
         zip_path = self.fetch_batter_data(source=source)
         if zip_path:
             df = self.extract_and_parse(zip_path, max_matches=max_matches)
             if not df.empty:
                 return df
-
-        if use_synthetic_fallback:
-            logger.warning("Cricsheet data unavailable; using synthetic fallback")
-            from data_loader import generate_sample_historical_data
-
-            return generate_sample_historical_data(n_matches=50)
 
         return pd.DataFrame()
 

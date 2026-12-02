@@ -176,7 +176,7 @@ class CricsheetDatabase:
                     is_wide = "wides" in extras_detail
                     is_noball = "noballs" in extras_detail
 
-                    if not is_wide:
+                    if not is_wide and not is_noball:
                         legal_balls += 1
                         bowl_entry["balls_bowled"] += 1
 
